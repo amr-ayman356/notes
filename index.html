@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f5f7">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2314293d'/%3E%3Cpath d='M20 46V18l24 28V18' stroke='%23f4f5f7' stroke-width='5' fill='none' stroke-linecap='square'/%3E%3C/svg%3E">
+<title>Notes</title>
+<style>
+:root{
+  --bg:#f4f5f7; --card:#ffffff; --ink:#14293d; --muted:#5c6b7a; --line:#dce1e7;
+  --line-soft:#e8ecf0; --accent:#2e86b8; --accent-soft:#eaf3f9; --danger:#a3352c;
+  --r:4px; --bar:52px;
+  color-scheme: light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased; overscroll-behavior:none;
+}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+::selection{background:#cfe6f4}
+
+/* bar */
+.bar{
+  height:var(--bar); display:flex; align-items:center; gap:16px;
+  padding:0 16px; background:var(--card); border-bottom:1px solid var(--line);
+  position:sticky; top:0; z-index:5;
+}
+.brand{font-size:14px;font-weight:600;letter-spacing:.02em;margin-right:auto}
+.brand span{color:var(--muted);font-weight:400}
+.tabs{display:flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:2px}
+.tabs button{padding:5px 12px;border-radius:2px;font-size:13px;color:var(--muted)}
+.tabs button[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 1px rgba(20,41,61,.08)}
+.icon-btn{width:32px;height:32px;display:grid;place-items:center;border-radius:var(--r);color:var(--muted)}
+.icon-btn:hover{background:var(--bg);color:var(--ink)}
+.icon-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* shell */
+.app{display:grid;grid-template-columns:340px minmax(0,1fr);height:calc(100% - var(--bar));height:calc(100dvh - var(--bar))}
+.pane{min-height:0;overflow:auto}
+.list-pane{background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.search{border-bottom:1px solid var(--line);padding:10px 12px}
+.search input{
+  width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:var(--r);
+  background:var(--bg);font-size:13px;
+}
+.search input:focus{outline:none;border-color:var(--accent);background:var(--card)}
+.meta-row{padding:8px 14px 4px;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between}
+.rows{flex:1;overflow:auto;padding-bottom:24px}
+.row{
+  display:block;width:100%;text-align:left;padding:11px 14px 12px;border-bottom:1px solid var(--line-soft);
+  border-left:2px solid transparent;
+}
+.row:hover{background:#fafbfc;border-left-color:var(--accent)}
+.row[aria-current="true"]{background:var(--accent-soft);border-left-color:var(--accent)}
+.row .body{font-size:13.5px;line-height:1.45;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.row .sub{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11.5px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:2px;padding:1px 6px;font-size:11px;color:var(--muted);background:var(--card);max-width:100%}
+.chip b{font-weight:600;color:var(--ink)}
+.chip.kind{border-color:#cfe0ea;background:var(--accent-soft);color:#255f80}
+.empty{padding:28px 16px;color:var(--muted);font-size:13px;line-height:1.6}
+
+/* write */
+.write-pane{display:flex;flex-direction:column}
+.sheet{width:100%;max-width:720px;margin:0 auto;padding:34px 28px 40px;flex:1;display:flex;flex-direction:column}
+#body{
+  width:100%;border:0;background:none;resize:none;font-size:16px;line-height:1.62;color:var(--ink);
+  min-height:180px;padding:0;outline:none;
+}
+#body::placeholder{color:#9aa8b4}
+.field{margin-top:18px}
+.field label{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.field input{
+  width:100%;border:0;border-bottom:1px solid var(--line);background:none;padding:5px 0 6px;font-size:14px;outline:none;
+}
+.field input:focus{border-bottom-color:var(--accent)}
+.field input::placeholder{color:#a8b4bf}
+.link-row{margin-top:22px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.link-row .label{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-right:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.seg button{padding:5px 10px;font-size:12.5px;color:var(--muted);border-right:1px solid var(--line);white-space:nowrap}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:#1f5675;font-weight:600}
+.link-name{flex:1 1 150px;min-width:0;border:0;border-bottom:1px solid var(--line);background:none;padding:5px 0 6px;font-size:14px;outline:none}
+.link-name:focus{border-bottom-color:var(--accent)}
+.link-name::placeholder{color:#a8b4bf}
+.editing{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:14px;display:flex;gap:10px;align-items:center}
+.editing b{font-weight:600;color:var(--ink)}
+.actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:28px;padding-top:16px;border-top:1px solid var(--line-soft);flex-wrap:wrap}
+.actions .hint{flex:1 1 100%;text-align:left}
+.ghost.danger{color:var(--danger)}
+.ghost.danger:hover{background:#fbeeed;color:var(--danger)}
+.hint.ask{color:var(--danger)}
+.actions .hint{font-size:12px;color:var(--muted)}
+.primary{background:var(--ink);color:#fff;padding:9px 18px;border-radius:var(--r);font-size:13.5px;font-weight:600}
+.primary:disabled{background:#c3ccd4;cursor:default}
+.primary:hover:not(:disabled){background:#0e1f2e}
+.ghost{font-size:13px;color:var(--muted);padding:8px 10px;border-radius:var(--r)}
+.ghost:hover{background:var(--bg);color:var(--ink)}
+
+/* read */
+.read{max-width:720px;margin:0 auto;padding:30px 28px 48px;width:100%}
+.read h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 14px;font-weight:600}
+.read .txt{font-size:16px;line-height:1.65;white-space:pre-wrap;margin:0 0 26px}
+.read dl{margin:0;border-top:1px solid var(--line-soft)}
+.read dl div{display:grid;grid-template-columns:132px 1fr;gap:16px;padding:10px 0;border-bottom:1px solid var(--line-soft)}
+.read dt{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding-top:2px}
+.read dd{margin:0;font-size:14px}
+.read dd.dim{color:var(--muted)}
+
+/* lock */
+.lock{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;align-items:center;justify-content:center;padding:24px}
+.lock-inner{width:100%;max-width:320px;text-align:center}
+.lock h1{font-size:14px;font-weight:600;letter-spacing:.02em;margin:0 0 4px}
+.lock p{font-size:12.5px;color:var(--muted);margin:0 0 22px;line-height:1.5}
+.dots{display:flex;justify-content:center;gap:10px;height:12px;margin-bottom:18px}
+.dots i{width:9px;height:9px;border-radius:50%;border:1px solid #b9c4cf;display:block}
+.dots i.on{background:var(--ink);border-color:var(--ink)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pad button{
+  height:52px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);
+  font-size:17px;color:var(--ink);
+}
+.pad button:active{background:var(--bg)}
+.pad button.blank{background:none;border:0}
+.pad button.wide{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.fp{margin-top:14px;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);font-size:13px}
+.fp:hover{border-color:var(--accent)}
+.fp svg{width:18px;height:18px;stroke:var(--accent);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.err{color:var(--danger);font-size:12.5px;min-height:18px;margin-top:12px}
+.note{font-size:11.5px;color:var(--muted);margin-top:16px;line-height:1.5}
+@media (max-width:760px){
+  .app{grid-template-columns:1fr}
+  .list-pane{border-right:0}
+  .app[data-view="notes"] .write-pane{display:none}
+  .app[data-view="write"] .list-pane{display:none}
+  .sheet,.read{padding:22px 18px 40px}
+  #body{min-height:130px}
+  .link-name{flex:1 1 100%}
+  .actions{position:sticky;bottom:0;background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
+  .tabs{display:flex}
+}
+@media (min-width:761px){ .tabs{display:none} .actions .hint{flex:1 1 auto} }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand">Notes</div>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-notes" aria-selected="false">Notes</button>
+    <button role="tab" id="tab-write" aria-selected="true">Write</button>
+  </div>
+  <button class="icon-btn" id="lock-btn" title="Lock" aria-label="Lock">
+    <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+  </button>
+</header>
+
+<main class="app" id="app" data-view="write">
+  <section class="list-pane pane" id="list-pane">
+    <div class="search"><input id="q" type="search" placeholder="Search notes" aria-label="Search notes" autocomplete="off"></div>
+    <div class="meta-row"><span id="count">0 notes</span><span id="count-filter"></span></div>
+    <div class="rows" id="rows"></div>
+  </section>
+
+  <section class="write-pane pane" id="write-pane">
+    <div class="sheet" id="sheet">
+      <div class="editing" id="editing" hidden><span id="editing-when"></span></div>
+      <textarea id="body" placeholder="Write." aria-label="Note" spellcheck="false"></textarea>
+      <div class="field">
+        <label for="happened">What happened</label>
+        <input id="happened" autocomplete="off" placeholder="The event, in a line">
+      </div>
+      <div class="field">
+        <label for="right">What is right</label>
+        <input id="right" autocomplete="off" placeholder="What you would keep or do again">
+      </div>
+      <div class="link-row">
+        <span class="label">Link to</span>
+        <div class="seg" id="seg">
+          <button data-kind="Project" aria-pressed="false">Project</button>
+          <button data-kind="Person" aria-pressed="false">Person</button>
+          <button data-kind="Lesson" aria-pressed="false">Lesson</button>
+        </div>
+        <input class="link-name" id="link-name" list="names" autocomplete="off" placeholder="Name">
+        <datalist id="names"></datalist>
+      </div>
+      <div class="actions">
+        <span class="hint" id="hint">Nothing is saved until you press save.</span>
+        <button class="ghost" id="keep" hidden>Keep</button>
+        <button class="ghost danger" id="delete" hidden>Delete</button>
+        <button class="ghost" id="new" hidden>New note</button>
+        <button class="primary" id="save" disabled>Save note</button>
+      </div>
+    </div>
+
+  </section>
+</main>
+
+<div class="lock" id="lock" hidden>
+  <div class="lock-inner">
+    <h1 id="lock-title">Notes</h1>
+    <p id="lock-sub">Enter your passcode</p>
+    <div class="dots" id="dots"></div>
+    <div class="pad" id="pad"></div>
+    <button class="fp" id="fp" hidden>
+      <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-9 9v3"/><path d="M21 15v-3a9 9 0 0 0-4.5-7.8"/><path d="M7 12a5 5 0 0 1 10 0v4"/><path d="M12 12v5"/><path d="M9 20a6 6 0 0 1-1-3"/><path d="M15 21a9 9 0 0 0 1-6"/></svg>
+      <span id="fp-label">Use fingerprint</span>
+    </button>
+    <div class="err" id="lock-err"></div>
+    <div class="note" id="lock-note"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var KEY = 'notes.v1';
+  var db = load();
+  var ui = { view: 'write', kind: null, query: '', current: null, armed: false };
+
+  /* ---------- storage ---------- */
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return { notes: [], pass: null, cred: null };
+      var d = JSON.parse(raw);
+      d.notes = d.notes || [];
+      return d;
+    } catch (e) {
+      return { notes: [], pass: null, cred: null };
+    }
+  }
+  function store() {
+    try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
+    catch (e) { return false; }
+  }
+
+  /* ---------- sha-256 (needed on file:// where subtle exists but is async) ---------- */
+  function sha256(ascii) {
+    function rightRotate(v, a) { return (v >>> a) | (v << (32 - a)); }
+    var mathPow = Math.pow, maxWord = mathPow(2, 32), result = '',
+      words = [], asciiBitLength = ascii.length * 8;
+    var hash = sha256.h = sha256.h || [], k = sha256.k = sha256.k || [], primeCounter = k.length;
+    var isComposite = {};
+    for (var candidate = 2; primeCounter < 64; candidate++) {
+      if (!isComposite[candidate]) {
+        for (var i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+        hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+        k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+      }
+    }
+    ascii += '\x80';
+    while (ascii.length % 64 - 56) ascii += '\x00';
+    for (i = 0; i < ascii.length; i++) {
+      var j = ascii.charCodeAt(i);
+      if (j >> 8) return '';
+      words[i >> 2] |= j << ((3 - i) % 4) * 8;
+    }
+    words[words.length] = ((asciiBitLength / maxWord) | 0);
+    words[words.length] = asciiBitLength;
+    for (j = 0; j < words.length;) {
+      var w = words.slice(j, j += 16), oldHash = hash;
+      hash = hash.slice(0, 8);
+      for (i = 0; i < 64; i++) {
+        var w15 = w[i - 15], w2 = w[i - 2];
+        var a = hash[0], e = hash[4];
+        var temp1 = hash[7]
+          + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+          + ((e & hash[5]) ^ ((~e) & hash[6]))
+          + k[i]
+          + (w[i] = (i < 16) ? w[i] : (
+              w[i - 16] + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+              + w[i - 7] + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+            ) | 0);
+        var temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+          + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+        hash = [(temp1 + temp2) | 0].concat(hash);
+        hash[4] = (hash[4] + temp1) | 0;
+      }
+      for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+    }
+    for (i = 0; i < 8; i++) {
+      for (j = 3; j + 1; j--) {
+        var b = (hash[i] >> (j * 8)) & 255;
+        result += ((b < 16) ? '0' : '') + b.toString(16);
+      }
+    }
+    return result;
+  }
+  function randHex(n) {
+    var a = new Uint8Array(n), s = '';
+    crypto.getRandomValues(a);
+    for (var i = 0; i < n; i++) s += ('0' + a[i].toString(16)).slice(-2);
+    return s;
+  }
+  function passHash(code, salt) { return sha256(salt + ':' + code + ':' + salt); }
+
+  /* ---------- webauthn ---------- */
+  var wa = {
+    supported: false,
+    ready: function () {
+      if (!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create)) return Promise.resolve(false);
+      if (location.protocol === 'file:') return Promise.resolve(false);
+      if (!window.isSecureContext) return Promise.resolve(false);
+      return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+        .then(function (v) { return !!v; }).catch(function () { return false; });
+    },
+    b64: function (buf) {
+      var s = '', a = new Uint8Array(buf);
+      for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]);
+      return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    },
+    buf: function (str) {
+      var s = atob(str.replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(s.length);
+      for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+      return a;
+    },
+    enrol: function () {
+      return navigator.credentials.create({
+        publicKey: {
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          rp: { name: 'Notes' },
+          user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'notes', displayName: 'Notes' },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+          authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+          timeout: 60000,
+          attestation: 'none'
+        }
+      }).then(function (c) { return wa.b64(c.rawId); });
+    },
+    verify: function () {
+      return navigator.credentials.get({
+        publicKey: {
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          allowCredentials: [{ type: 'public-key', id: wa.buf(db.cred) }],
+          userVerification: 'required',
+          timeout: 60000
+        }
+      }).then(function (c) { return !!c; });
+    }
+  };
+
+  /* ---------- dom ---------- */
+  function $(id) { return document.getElementById(id); }
+  var el = {
+    app: $('app'), q: $('q'), rows: $('rows'), count: $('count'), countFilter: $('count-filter'),
+    body: $('body'), happened: $('happened'), right: $('right'), linkName: $('link-name'),
+    names: $('names'), seg: $('seg'), save: $('save'), hint: $('hint'),
+    sheet: $('sheet'), editing: $('editing'), editingWhen: $('editing-when'),
+    del: $('delete'), keep: $('keep'), fresh: $('new'),
+    lock: $('lock'), lockTitle: $('lock-title'), lockSub: $('lock-sub'), dots: $('dots'),
+    pad: $('pad'), fp: $('fp'), lockErr: $('lock-err'), lockNote: $('lock-note'),
+    tabNotes: $('tab-notes'), tabWrite: $('tab-write'), lockBtn: $('lock-btn'), fpLabel: $('fp-label')
+  };
+
+  function fmt(ts) {
+    var d = new Date(ts);
+    var day = d.getDate(), m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
+    var hh = ('0' + d.getHours()).slice(-2), mm = ('0' + d.getMinutes()).slice(-2);
+    return day + ' ' + m + ', ' + hh + ':' + mm;
+  }
+
+  /* ---------- list ---------- */
+  function matches(n, q) {
+    if (!q) return true;
+    var hay = [n.body, n.happened, n.right, n.link ? n.link.name : '', n.link ? n.link.kind : ''].join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
+  }
+  function renderList() {
+    var q = ui.query.trim().toLowerCase();
+    var list = db.notes.slice().sort(function (a, b) { return b.ts - a.ts; });
+    var shown = list.filter(function (n) { return matches(n, q); });
+    el.rows.innerHTML = '';
+    shown.forEach(function (n) {
+      var b = document.createElement('button');
+      b.className = 'row';
+      b.type = 'button';
+      if (ui.current === n.id) b.setAttribute('aria-current', 'true');
+      var first = (n.body || '').replace(/\s+/g, ' ').trim() || '(no text)';
+      var html = '<div class="body">' + esc(first) + '</div><div class="sub">';
+      if (n.link && n.link.name) {
+        html += '<span class="chip"><b>' + esc(n.link.kind) + '</b> ' + esc(n.link.name) + '</span>';
+      } else {
+        html += '<span class="chip">Unlinked</span>';
+      }
+      html += '<span>' + fmt(n.ts) + '</span></div>';
+      b.innerHTML = html;
+      b.onclick = function () { openNote(n.id); };
+      el.rows.appendChild(b);
+    });
+    if (!shown.length) {
+      var d = document.createElement('div');
+      d.className = 'empty';
+      d.textContent = db.notes.length
+        ? 'No note holds "' + ui.query.trim() + '".'
+        : 'No notes yet. Write the first one.';
+      el.rows.appendChild(d);
+    }
+    el.count.textContent = db.notes.length + (db.notes.length === 1 ? ' note' : ' notes');
+    el.countFilter.textContent = q ? shown.length + ' found' : '';
+  }
+
+  /* ---------- write ---------- */
+  function setKind(k) {
+    ui.kind = k;
+    Array.prototype.forEach.call(el.seg.children, function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.kind === k));
+    });
+  }
+  function refreshSave() {
+    var ok = el.body.value.trim().length > 0;
+    if (ui.armed) { disarm(); el.hint.classList.remove('ask'); }
+    el.save.disabled = !ok;
+    el.hint.textContent = ok
+      ? (ui.current ? (ui.kind && el.linkName.value.trim() ? 'On ' + ui.kind + ' · ' + el.linkName.value.trim() : 'Not linked.') :
+         (ui.kind && el.linkName.value.trim() ? 'Goes to ' + ui.kind + ' · ' + el.linkName.value.trim() : 'Not linked yet.'))
+      : 'Nothing is saved until you press save.';
+  }
+  function saveNote() {
+    var body = el.body.value.trim();
+    if (!body) return;
+    var link = (ui.kind && el.linkName.value.trim()) ? { kind: ui.kind, name: el.linkName.value.trim() } : null;
+    if (ui.current) {
+      var n = findNote(ui.current);
+      if (!n) return;
+      n.body = body; n.happened = el.happened.value.trim(); n.right = el.right.value.trim();
+      n.link = link; n.edited = Date.now();
+      if (!store()) { el.hint.textContent = 'Storage refused the change. Nothing was saved.'; return; }
+      el.hint.textContent = 'Saved just now.';
+      renderList(); refreshNames(); openNote(n.id, true);
+      return;
+    }
+    var note = {
+      id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      body: body, happened: el.happened.value.trim(), right: el.right.value.trim(),
+      link: link, ts: Date.now()
+    };
+    db.notes.push(note);
+    if (!store()) { el.hint.textContent = 'Storage refused the note. Nothing was saved.'; return; }
+    renderList(); refreshNames();
+    openNote(note.id, true);
+  }
+  function findNote(id) {
+    for (var i = 0; i < db.notes.length; i++) if (db.notes[i].id === id) return db.notes[i];
+    return null;
+  }
+  function refreshNames() {
+    var seen = {};
+    el.names.innerHTML = '';
+    db.notes.forEach(function (n) {
+      if (!n.link || !n.link.name) return;
+      var k = n.link.kind + '|' + n.link.name;
+      if (seen[k]) return;
+      seen[k] = 1;
+      var o = document.createElement('option');
+      o.value = n.link.name;
+      o.label = n.link.kind;
+      el.names.appendChild(o);
+    });
+  }
+
+  /* ---------- open, edit, delete ---------- */
+  function disarm() {
+    ui.armed = false;
+    el.keep.hidden = true;
+    el.del.textContent = 'Delete';
+    el.save.hidden = false;
+    el.fresh.hidden = !ui.current;
+    el.hint.classList.remove('ask');
+  }
+  function openNote(id, keepHint) {
+    var n = findNote(id);
+    if (!n) return;
+    ui.current = id;
+    disarm();
+    el.body.value = n.body;
+    el.happened.value = n.happened || '';
+    el.right.value = n.right || '';
+    setKind(n.link ? n.link.kind : null);
+    el.linkName.value = n.link ? n.link.name : '';
+    el.editing.hidden = false;
+    el.editingWhen.innerHTML = '<b>Editing</b> written ' + fmt(n.ts) + (n.edited ? ' &middot; edited ' + fmt(n.edited) : '');
+    el.del.hidden = false;
+    el.fresh.hidden = false;
+    el.save.textContent = 'Save changes';
+    setView('write');
+    renderList();
+    refreshSave();
+    el.hint.textContent = keepHint ? 'Saved just now.' : 'Change anything here, then save.';
+  }
+  function newNote() {
+    ui.current = null;
+    disarm();
+    el.body.value = ''; el.happened.value = ''; el.right.value = ''; el.linkName.value = '';
+    setKind(null);
+    el.editing.hidden = true;
+    el.del.hidden = true;
+    el.fresh.hidden = true;
+    el.save.textContent = 'Save note';
+    el.hint.textContent = 'Nothing is saved until you press save.';
+    renderList();
+    refreshSave();
+    el.body.focus();
+  }
+  function deleteNote() {
+    if (!ui.current) return;
+    if (!ui.armed) {
+      ui.armed = true;
+      el.keep.hidden = false;
+      el.del.textContent = 'Delete for good';
+      el.save.hidden = true;
+      el.fresh.hidden = true;
+      el.hint.textContent = 'Delete this note? It cannot be undone.';
+      el.hint.classList.add('ask');
+      return;
+    }
+    db.notes = db.notes.filter(function (n) { return n.id !== ui.current; });
+    if (!store()) { el.hint.textContent = 'Storage refused the delete.'; return; }
+    var gone = db.notes.length;
+    newNote();
+    el.hint.textContent = 'Note deleted. ' + gone + (gone === 1 ? ' note left.' : ' notes left.');
+    refreshNames();
+    renderList();
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+    });
+  }
+
+  /* ---------- view switching ---------- */
+  function setView(v) {
+    ui.view = v;
+    el.app.dataset.view = v;
+    el.tabNotes.setAttribute('aria-selected', String(v === 'notes'));
+    el.tabWrite.setAttribute('aria-selected', String(v === 'write'));
+  }
+
+  /* ---------- lock ---------- */
+  var pending = '', stage = 'unlock', firstCode = '';
+  function dots(n) {
+    el.dots.innerHTML = '';
+    var total = Math.max(4, n);
+    for (var i = 0; i < total; i++) {
+      var d = document.createElement('i');
+      if (i < n) d.className = 'on';
+      el.dots.appendChild(d);
+    }
+  }
+  function buildPad() {
+    el.pad.innerHTML = '';
+    var keys = ['1','2','3','4','5','6','7','8','9','', '0', 'del'];
+    keys.forEach(function (k) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      if (k === '') { b.className = 'blank'; b.disabled = true; }
+      else if (k === 'del') { b.className = 'wide'; b.textContent = 'Delete'; }
+      else { b.textContent = k; b.onclick = function () { push(k); }; }
+      if (k === 'del') b.onclick = function () { pending = pending.slice(0, -1); dots(pending.length); };
+      el.pad.appendChild(b);
+    });
+  }
+  function push(d) {
+    if (pending.length >= 6) return;
+    pending += d;
+    dots(pending.length);
+    if (pending.length >= 4) {
+      if (stage === 'unlock') tryUnlock();
+      else if (stage === 'set') { firstCode = pending; pending = ''; stage = 'confirm'; el.lockSub.textContent = 'Enter it again'; dots(0); }
+      else if (stage === 'confirm') finishSet();
+    }
+  }
+  function tryUnlock() {
+    if (passHash(pending, db.pass.salt) === db.pass.hash) { pending = ''; unlock(); }
+    else {
+      el.lockErr.textContent = 'That passcode is not right.';
+      pending = ''; dots(0);
+    }
+  }
+  function finishSet() {
+    if (pending !== firstCode) {
+      el.lockErr.textContent = 'The two codes did not match.';
+      pending = ''; firstCode = ''; stage = 'set';
+      el.lockSub.textContent = 'Choose a passcode';
+      dots(0);
+      return;
+    }
+    var salt = randHex(8);
+    db.pass = { salt: salt, hash: passHash(pending, salt) };
+    store();
+    pending = ''; dots(0);
+    offerFingerprint();
+  }
+  function offerFingerprint() {
+    wa.ready().then(function (ok) {
+      wa.supported = ok;
+      if (!ok) { unlock(); return; }
+      stage = 'fp';
+      el.lockTitle.textContent = 'Add a fingerprint';
+      el.lockSub.textContent = 'Unlock with one touch from now on.';
+      el.pad.style.display = 'none';
+      el.dots.style.display = 'none';
+      el.fp.hidden = false;
+      el.fpLabel.textContent = 'Add fingerprint';
+      el.lockNote.innerHTML = '<button class="ghost" id="skip-fp">Not now, use the passcode</button>';
+      $('skip-fp').onclick = function () { unlock(); };
+      el.fp.onclick = function () {
+        wa.enrol().then(function (id) {
+          db.cred = id; store(); unlock();
+        }).catch(function (e) {
+          el.lockErr.textContent = e && e.name === 'NotAllowedError' ? 'No fingerprint was added.' : 'This device did not accept a fingerprint.';
+        });
+      };
+    });
+  }
+  function unlock() {
+    el.lock.hidden = true;
+    el.lockErr.textContent = '';
+    el.pad.style.display = '';
+    el.dots.style.display = '';
+    el.fp.hidden = true;
+    el.lockNote.textContent = '';
+    setView('write');
+    refreshSave();
+  }
+  function lockNow() {
+    if (!db.pass) return;
+    pending = ''; stage = 'unlock'; firstCode = '';
+    el.lockTitle.textContent = 'Notes';
+    el.lockSub.textContent = 'Enter your passcode';
+    el.lockErr.textContent = '';
+    el.lockNote.textContent = '';
+    el.pad.style.display = ''; el.dots.style.display = '';
+    el.fp.hidden = !(db.cred && wa.supported);
+    el.fpLabel.textContent = 'Use fingerprint';
+    el.fp.onclick = function () {
+      wa.verify().then(function (ok) { if (ok) { pending = ''; unlock(); } })
+        .catch(function () { el.lockErr.textContent = 'Fingerprint did not match. Use the passcode.'; });
+    };
+    if (!wa.supported && location.protocol === 'file:') {
+      el.lockNote.textContent = 'Fingerprint unlock needs the app opened from its web address. The passcode works offline.';
+    }
+    dots(0);
+    el.lock.hidden = false;
+  }
+
+  /* ---------- boot ---------- */
+  buildPad();
+  if (!db.pass) {
+    stage = 'set';
+    el.lock.hidden = false;
+    el.lockSub.textContent = 'Choose a passcode';
+    el.lockTitle.textContent = 'Notes';
+    el.lockNote.textContent = 'Four to six digits. It stays on this device.';
+    dots(0);
+  } else {
+    wa.ready().then(function (ok) { wa.supported = ok; lockNow(); });
+  }
+
+  el.body.addEventListener('input', refreshSave);
+  el.linkName.addEventListener('input', refreshSave);
+  el.save.addEventListener('click', saveNote);
+  el.del.addEventListener('click', deleteNote);
+  el.keep.addEventListener('click', function () { disarm(); el.hint.classList.remove('ask'); refreshSave(); });
+  el.fresh.addEventListener('click', newNote);
+  el.lockBtn.addEventListener('click', lockNow);
+  el.tabNotes.addEventListener('click', function () { setView('notes'); el.q.focus(); });
+  el.tabWrite.addEventListener('click', function () { setView('write'); });
+  el.q.addEventListener('input', function () { ui.query = el.q.value; renderList(); });
+  Array.prototype.forEach.call(el.seg.children, function (b) {
+    b.addEventListener('click', function () {
+      setKind(ui.kind === b.dataset.kind ? null : b.dataset.kind);
+      refreshSave();
+      el.linkName.focus();
+    });
+  });
+  document.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !el.save.disabled) saveNote();
+  });
+
+  renderList();
+  refreshNames();
+  refreshSave();
+})();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
