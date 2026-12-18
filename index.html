@@ -68,6 +68,18 @@ button{background:none;border:0;padding:0;cursor:pointer}
 .chip b{font-weight:600;color:var(--ink)}
 .chip.kind{border-color:#cfe0ea;background:var(--accent-soft);color:#255f80}
 .empty{padding:28px 16px;color:var(--muted);font-size:13px;line-height:1.6}
+.shelf{display:flex;align-items:center;gap:4px;padding:8px 10px 8px 14px;border-top:1px solid var(--line);background:var(--card)}
+.shelf span{font-size:11.5px;color:var(--muted);margin-right:auto}
+.shelf button{font-size:12.5px;color:var(--muted);padding:6px 8px;border-radius:var(--r)}
+.shelf button:hover{background:var(--bg);color:var(--ink)}
+.modal{position:fixed;inset:0;background:rgba(20,41,61,.28);z-index:15;display:flex;align-items:flex-end;justify-content:center;padding:0}
+.modal .card{background:var(--card);border:1px solid var(--line);border-radius:6px 6px 0 0;width:100%;max-width:520px;padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
+.modal h2{font-size:13px;letter-spacing:.02em;margin:0 0 10px}
+.modal p{font-size:13.5px;line-height:1.55;color:var(--ink);margin:0 0 6px}
+.modal p.small{font-size:12px;color:var(--muted);margin:0 0 18px}
+.modal .row2{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-wrap:wrap}
+.modal .bad{color:var(--danger)}
+@media (min-width:761px){ .modal{align-items:center;padding:24px} .modal .card{border-radius:6px} }
 
 /* write */
 .write-pane{display:flex;flex-direction:column}
@@ -171,6 +183,12 @@ button{background:none;border:0;padding:0;cursor:pointer}
     <div class="search"><input id="q" type="search" placeholder="Search notes" aria-label="Search notes" autocomplete="off"></div>
     <div class="meta-row"><span id="count">0 notes</span><span id="count-filter"></span></div>
     <div class="rows" id="rows"></div>
+    <div class="shelf">
+      <span id="shelf-count">0 notes</span>
+      <button id="export">Export</button>
+      <button id="import">Import</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
   </section>
 
   <section class="write-pane pane" id="write-pane">
@@ -206,6 +224,19 @@ button{background:none;border:0;padding:0;cursor:pointer}
 
   </section>
 </main>
+
+<div class="modal" id="imp" hidden>
+  <div class="card">
+    <h2 id="imp-title">Import notes</h2>
+    <p id="imp-summary"></p>
+    <p class="small" id="imp-detail"></p>
+    <div class="row2">
+      <button class="ghost" id="imp-cancel">Cancel</button>
+      <button class="ghost" id="imp-merge">Merge</button>
+      <button class="primary" id="imp-replace">Replace</button>
+    </div>
+  </div>
+</div>
 
 <div class="lock" id="lock" hidden>
   <div class="lock-inner">
@@ -362,7 +393,10 @@ button{background:none;border:0;padding:0;cursor:pointer}
     del: $('delete'), keep: $('keep'), fresh: $('new'),
     lock: $('lock'), lockTitle: $('lock-title'), lockSub: $('lock-sub'), dots: $('dots'),
     pad: $('pad'), fp: $('fp'), lockErr: $('lock-err'), lockNote: $('lock-note'),
-    tabNotes: $('tab-notes'), tabWrite: $('tab-write'), lockBtn: $('lock-btn'), fpLabel: $('fp-label')
+    tabNotes: $('tab-notes'), tabWrite: $('tab-write'), lockBtn: $('lock-btn'), fpLabel: $('fp-label'),
+    shelfCount: $('shelf-count'), exp: $('export'), imp: $('import'), file: $('file'),
+    modal: $('imp'), impTitle: $('imp-title'), impSummary: $('imp-summary'), impDetail: $('imp-detail'),
+    impCancel: $('imp-cancel'), impMerge: $('imp-merge'), impReplace: $('imp-replace')
   };
 
   function grow(node) {
@@ -416,6 +450,7 @@ button{background:none;border:0;padding:0;cursor:pointer}
       el.rows.appendChild(d);
     }
     el.count.textContent = db.notes.length + (db.notes.length === 1 ? ' note' : ' notes');
+    el.shelfCount.textContent = db.notes.length + (db.notes.length === 1 ? ' note' : ' notes');
     el.countFilter.textContent = q ? shown.length + ' found' : '';
   }
 
@@ -548,6 +583,141 @@ button{background:none;border:0;padding:0;cursor:pointer}
     return String(s).replace(/[&<>"]/g, function (c) {
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
     });
+  }
+
+  /* ---------- export and import ---------- */
+  var pendingImport = null;
+
+  function exportNotes() {
+    var doc = {
+      app: 'notes',
+      version: 1,
+      exported: new Date().toISOString(),
+      count: db.notes.length,
+      notes: db.notes
+    };
+    var text = JSON.stringify(doc, null, 2);
+    var blob = new Blob([text], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var d = new Date();
+    var name = 'notes-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json';
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
+    el.hint.textContent = 'Exported ' + db.notes.length + (db.notes.length === 1 ? ' note.' : ' notes.');
+  }
+  function pad(n) { return ('0' + n).slice(-2); }
+
+  function cleanNote(n) {
+    if (!n || typeof n !== 'object') return null;
+    var body = typeof n.body === 'string' ? n.body.trim() : '';
+    if (!body) return null;
+    var link = null;
+    if (n.link && typeof n.link === 'object' &&
+        (n.link.kind === 'Project' || n.link.kind === 'Person' || n.link.kind === 'Lesson') &&
+        typeof n.link.name === 'string' && n.link.name.trim()) {
+      link = { kind: n.link.kind, name: n.link.name.trim() };
+    }
+    var out = {
+      id: typeof n.id === 'string' && n.id ? n.id : 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      body: body,
+      happened: typeof n.happened === 'string' ? n.happened : '',
+      right: typeof n.right === 'string' ? n.right : '',
+      link: link,
+      ts: typeof n.ts === 'number' && n.ts > 0 ? n.ts : Date.now()
+    };
+    if (typeof n.edited === 'number' && n.edited > 0) out.edited = n.edited;
+    return out;
+  }
+
+  function readFile(file) {
+    var reader = new FileReader();
+    reader.onload = function () { inspectImport(String(reader.result || '')); };
+    reader.onerror = function () { showImportError('That file could not be read.'); };
+    reader.readAsText(file);
+  }
+
+  function inspectImport(text) {
+    var parsed;
+    try { parsed = JSON.parse(text); }
+    catch (e) { showImportError('That file is not a notes export.'); return; }
+    var list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.notes) ? parsed.notes : null);
+    if (!list) { showImportError('That file is not a notes export.'); return; }
+    var clean = [], skipped = 0;
+    list.forEach(function (n) { var c = cleanNote(n); if (c) clean.push(c); else skipped++; });
+    if (!clean.length) { showImportError('That file holds no notes I can read.'); return; }
+    var have = {}, fresh = 0;
+    db.notes.forEach(function (n) { have[n.id] = 1; });
+    clean.forEach(function (n) { if (!have[n.id]) fresh++; });
+    pendingImport = { notes: clean, skipped: skipped, fresh: fresh, dup: clean.length - fresh };
+    el.impTitle.textContent = 'Import notes';
+    el.impSummary.textContent = 'This file holds ' + clean.length + (clean.length === 1 ? ' note' : ' notes') +
+      '. Your notebook has ' + db.notes.length + '.';
+    var have = db.notes.length;
+    var mergeLine, replaceLine = '';
+    if (have === 0) {
+      mergeLine = 'Your notebook is empty, so merging simply adds the ' + clean.length + '.';
+    } else if (fresh) {
+      mergeLine = 'Merge adds the ' + fresh + ' that ' + (fresh === 1 ? 'is' : 'are') + ' not here yet and leaves your ' + have + ' alone.';
+      replaceLine = ' Replace removes your ' + have + ' and keeps the ' + clean.length + ' from the file.';
+    } else {
+      mergeLine = 'Nothing in the file is new: your notebook already holds all of them.';
+      replaceLine = ' Replace removes your ' + have + ' and keeps the ' + clean.length + ' from the file.';
+    }
+    var skippedText = skipped
+      ? ' ' + skipped + ' line' + (skipped === 1 ? '' : 's') + ' in the file could not be read and ' + (skipped === 1 ? 'is' : 'are') + ' left out.'
+      : '';
+    el.impDetail.textContent = mergeLine + replaceLine + skippedText;
+    el.impMerge.hidden = false;
+    el.impReplace.hidden = false;
+    el.impMerge.textContent = fresh ? 'Merge ' + fresh + ' in' : 'Merge, nothing new';
+    el.impMerge.disabled = !fresh;
+    el.impReplace.textContent = 'Replace';
+    ui.replaceArmed = false;
+    el.modal.hidden = false;
+  }
+
+  function showImportError(msg) {
+    pendingImport = null;
+    el.impTitle.textContent = 'Import notes';
+    el.impSummary.innerHTML = '<span class="bad">' + esc(msg) + '</span>';
+    el.impDetail.textContent = 'Your notebook is unchanged.';
+    el.impMerge.hidden = true;
+    el.impReplace.hidden = true;
+    el.modal.hidden = false;
+  }
+
+  function closeImport() {
+    pendingImport = null;
+    el.modal.hidden = true;
+    el.file.value = '';
+  }
+
+  function doMerge() {
+    if (!pendingImport) return;
+    var have = {}, added = 0;
+    db.notes.forEach(function (n) { have[n.id] = 1; });
+    pendingImport.notes.forEach(function (n) { if (!have[n.id]) { db.notes.push(n); have[n.id] = 1; added++; } });
+    finishImport('Added ' + added + (added === 1 ? ' note' : ' notes') + '.');
+  }
+
+  function doReplace() {
+    if (!pendingImport) return;
+    db.notes = pendingImport.notes.slice();
+    finishImport('Replaced the notebook with ' + db.notes.length + (db.notes.length === 1 ? ' note' : ' notes') + '.');
+  }
+
+  function finishImport(message) {
+    var ok = store();
+    var count = db.notes.length;
+    closeImport();
+    ui.current = null;
+    newNote();
+    refreshNames();
+    renderList();
+    el.hint.textContent = ok ? message + ' ' + count + (count === 1 ? ' note' : ' notes') + ' in the notebook.' :
+      'Storage refused the import. Nothing was written.';
   }
 
   /* ---------- view switching ---------- */
@@ -684,6 +854,24 @@ button{background:none;border:0;padding:0;cursor:pointer}
   el.right.addEventListener('input', function () { grow(el.right); refreshSave(); });
   el.linkName.addEventListener('input', refreshSave);
   el.save.addEventListener('click', saveNote);
+  el.exp.addEventListener('click', exportNotes);
+  el.imp.addEventListener('click', function () { el.file.click(); });
+  el.file.addEventListener('change', function () { if (el.file.files && el.file.files[0]) readFile(el.file.files[0]); });
+  el.impCancel.addEventListener('click', closeImport);
+  el.impMerge.addEventListener('click', doMerge);
+  el.impReplace.addEventListener('click', function () {
+    if (!pendingImport) return;
+    if (!ui.replaceArmed) {
+      ui.replaceArmed = true;
+      el.impSummary.textContent = 'Replace everything? Your ' + db.notes.length + ' notes are removed and the ' +
+        pendingImport.notes.length + ' from the file stay.';
+      el.impReplace.textContent = 'Replace for good';
+      return;
+    }
+    ui.replaceArmed = false;
+    doReplace();
+  });
+  el.modal.addEventListener('click', function (e) { if (e.target === el.modal) closeImport(); });
   el.del.addEventListener('click', deleteNote);
   el.keep.addEventListener('click', function () { disarm(); el.hint.classList.remove('ask'); refreshSave(); });
   el.fresh.addEventListener('click', newNote);
